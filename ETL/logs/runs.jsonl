@@ -1,1 +1,2 @@
 {"stage": "broze", "status": "received", "file_count": 1}
+{"stage": "bronze_eurostat.ipynb", "status": "failed", "reason": "read() missing 1 required positional argument: 'as_version'"}
