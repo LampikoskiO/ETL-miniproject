@@ -33,11 +33,11 @@ BEGIN
 CREATE TABLE [dbo].[FactMacroeconomics]
 (
 [country]          nvarchar(20) NOT NULL ,
-[year_quarter_key] nvarchar(50) NOT NULL ,
-[gdp]              float NOT NULL ,
+[year_quarter] nvarchar(50) NOT NULL ,
+[gdp]              float,
 [inflation]        float NOT NULL ,
-CONSTRAINT [PK_FactMacroeconomics] PRIMARY KEY CLUSTERED ([country] ASC, [year_quarter_key] ASC),
-CONSTRAINT [FK_FactMacroeconomics_DimDate] FOREIGN KEY ([year_quarter_key])  REFERENCES [dbo].[DimDate]([year_quarter])
+CONSTRAINT [PK_FactMacroeconomics] PRIMARY KEY CLUSTERED ([country] ASC, [year_quarter] ASC),
+CONSTRAINT [FK_FactMacroeconomics_DimDate] FOREIGN KEY ([year_quarter])  REFERENCES [dbo].[DimDate]([year_quarter])
 );
 END;
 
