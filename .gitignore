@@ -2,3 +2,4 @@
 __pycache__
 ETL/logs
 ETL/support/__pycache__
+*.pyc
