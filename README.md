@@ -12,10 +12,10 @@ The primary objective is to compare quarterly unemployment rates across Finland,
 
 | Source | Dataset | Purpose |
 | --- | --- | --- |
-| Finland | Unemployment | Labour market analysis |
-| Sweden | Unemployment | Labour market analysis |
-| Switzerland | Unemployment | Labour market analysis |
-| Eurostat | Education, GDP and inflation | Socioeconomic context |
+| Tilastokeskus | Unemployment | Labour market analysis |
+| Statistiska Centralbyrån (SCB) | Unemployment | Labour market analysis |
+| Swiss Statistics Portal | Unemployment | Labour market analysis |
+| EuroStat | Education, GDP and inflation | Socioeconomic context |
 | Supplementary Swiss GDP data | GDP | Swiss macroeconomic coverage |
 
 The pipeline consumes CSV snapshots stored under `ETL/data/source_data/`. The unemployment datasets target 2010-Q1 through 2026-Q3, with gender breakdowns and three age categories: total, 15–24 and 55–64. Education is annual rather than quarterly.
