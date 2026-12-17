@@ -43,5 +43,10 @@ def display_log(root, stage=None, status=None):
     if status is not None:
         logs_df = logs_df[logs_df["status"] == status]
 
-    display(logs_df)
+    # Convert numeric metrics to nullable integers
+    for col in logs_df.select_dtypes(include="number").columns:
+        logs_df[col] = logs_df[col].astype("Int64")
+        
+    # Display missing values as empty cells
+    display(logs_df.style.format(na_rep=""))
     
