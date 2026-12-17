@@ -1,95 +1,130 @@
 # European Labour Market & Economic Indicators — ETL Mini-Project
 
-A data engineering project developed as part of the Week 8 ETL mini-project. This project aims to build a reproducible data pipeline that transforms heterogeneous datasets from four different API into structured, analysis-ready data.
+A data engineering project developed as part of the Week 8 ETL mini-project. This project aims to build a reproducible data pipeline that transforms heterogeneous European labour market and economic datasets from four different API into structured, analysis-ready data.
 
 ## Project overview
 
-Comparing unemployment across countries is not simply a matter of combining CSV files. National datasets can differ in language, file structure, reporting frequency, age categories and numeric formats. This project addresses these challenges through a layered Extract, Transform and Load (ETL) architecture, preserving source data while progressively improving consistency and usability.
+Comparing unemployment across countries requires more than combining CSV files. National datasets differ in language, file structure, reporting frequency, demographic categories and numeric formats. This project preserves source data while progressively improving consistency, quality and analytical usability.
 
-The primary analytical objective is to enable comparisons of quarterly unemployment rates across Finland, Sweden and Switzerland, with Eurostat education, GDP and inflation indicators providing additional socioeconomic context.
+The primary objective is to compare quarterly unemployment rates across Finland, Sweden and Switzerland, with education, GDP and inflation indicators providing additional socioeconomic context.
 
 ## Data sources
 
 | Source | Dataset | Purpose |
 | --- | --- | --- |
-| Finland | Unemployment data | Cross-country labour market analysis |
-| Sweden | Unemployment data | Cross-country labour market comparison |
-| Switzerland | Unemployment data | Cross-country labour market comparison |
-| Eurostat | Education, GDP and inflation | Economic and educational context |
+| Finland | Unemployment | Labour market analysis |
+| Sweden | Unemployment | Labour market analysis |
+| Switzerland | Unemployment | Labour market analysis |
+| Eurostat | Education, GDP and inflation | Socioeconomic context |
+| Supplementary Swiss GDP data | GDP | Swiss macroeconomic coverage |
 
-Source CSV files are included under `ETL/data/source_data/`. The implemented Finnish and Swiss Silver transformations target the period from 2010-Q1 to 2026-Q3 and focus on total, youth (15–24) and older (55–64) age groups, with gender breakdowns.
+The pipeline consumes CSV snapshots stored under `ETL/data/source_data/`. The unemployment datasets target 2010-Q1 through 2026-Q3, with gender breakdowns and three age categories: total, 15–24 and 55–64. Education is annual rather than quarterly.
 
 ## Data architecture
 
-The project follows the **Medallion Architecture**, separating raw ingestion, data standardization and downstream analytical preparation.
-
 ```mermaid
 flowchart TD
-    A["Source CSV files"] --> B["Bronze: raw archive and Parquet"]
-    B --> C["Silver: cleaning and standardization"]
-    C --> D["Gold: integrated analytical data (planned)"]
-    D --> E["SQL and Power BI (planned)"]
+    A[Source CSV files] --> B[Bronze: archive and raw Parquet]
+    B --> C[Silver: cleaning and harmonization]
+    C --> D[Gold: dimensions and fact tables]
+    D --> E[SQL loading]
+    E --> F[Power BI reporting]
+    R[Notebook orchestrator] -.-> B
+    R -.-> C
+    R -.-> D
+    R -.-> E
+    B -.-> L[JSONL execution log]
+    C -.-> L
+    D -.-> L
+    R -.-> L
 ```
 
 | Layer | Responsibility |
 | --- | --- |
 | Source | Store original CSV datasets. |
-| Bronze | Archive source files, add ingestion metadata and convert records to Parquet. |
-| Silver | Clean and standardize fields, transform reporting periods, filter relevant categories and validate outputs. |
-| Gold | Prepare integrated datasets for analytical consumption (planned). |
+| Bronze | Archive source files, preserve raw values and add ingestion metadata. |
+| Silver | Clean, harmonize, aggregate and validate records. |
+| Gold | Produce analysis-ready dimension and fact tables. |
+| SQL | Load analytical outputs for downstream consumption. |
+| Power BI | Intended reporting and visualization layer. |
 
 ### Bronze — ingestion and traceability
 
-The Bronze notebooks preserve original CSV files and produce Parquet copies with source metadata: `source_file`, `source_row` and `ingested_at`. Country-specific readers accommodate differences in source file formatting.
+Four ingestion notebooks process Eurostat, Finland, Sweden and Switzerland. They accommodate source-specific CSV formats, archive source files and produce Parquet datasets with lineage metadata: `source_file`, `source_row` and `ingested_at`.
 
 ### Silver — transformation and harmonization
 
-The implemented Silver notebooks for Finland and Switzerland prepare quarterly unemployment data for cross-country analysis:
+| Notebook | Main transformations |
+| --- | --- |
+| `silver_finland.ipynb` | Standardizes demographics and aggregates monthly unemployment observations into quarterly rates. |
+| `silver_sweden.ipynb` | Standardizes categories and dates, forward-fills missing monthly rates within demographic groups and aggregates to quarters. |
+| `silver_switzerland.ipynb` | Translates demographic labels, harmonizes quarterly observations and aligns them with the expected demographic grid. |
+| `silver_eurostat.ipynb` | Harmonizes economic and education datasets, incorporates supplementary Swiss GDP, separates rejected and duplicate records, aggregates monthly inflation to quarters and prepares annual education data. |
 
-- Convert unemployment percentages to decimal rates.
-- Derive year and quarter fields and select relevant demographic categories.
-- Aggregate Finnish monthly observations into quarterly averages.
-- Translate Swiss French demographic labels into English and join observations to an expected country–quarter–gender–age grid.
-- Check output schemas and row counts after writing Parquet files, with additional country-specific data quality checks.
+The common unemployment grain is one row per country, quarter, gender and age group. Rates are represented as decimals. Missing observations should be distinguished from zero unemployment.
 
-The intended common analytical grain is one observation per country, year, quarter, gender and age group. Full schema harmonization across countries is still in progress.
+Eurostat additionally produces quality-control Parquet files for rejected records, duplicates and quality counts. Validation is performed using notebook-specific checks, including key uniqueness, value ranges, schema checks and saved-file row counts where implemented.
 
-### Gold — analytical consumption (planned)
+### Gold — analytical tables
 
-The Gold layer is intended to integrate standardized labour market datasets with socioeconomic indicators and prepare data for SQL analysis and Power BI reporting.
+The Gold layer produces four Parquet files in `ETL/data/gold/`.
+
+| Table | Notebook | Grain / content |
+| --- | --- | --- |
+| `DimDate.parquet` | `gold_dimdate.ipynb` | One row per quarter; `year_quarter`, `year`, `quarter` (67 quarters). |
+| `FactUnemployment.parquet` | `gold_unemployment.ipynb` | Country, quarter, gender and age group; unemployment rate. The expected grid contains 1,809 combinations. |
+| `FactEducation.parquet` | `gold_facteducation.ipynb` | Country, year, gender and age group; separate bachelor and master degree measures. |
+| `FactMacroeconomics.parquet` | `gold_gdp_inflation.ipynb` | Country and quarter; GDP and inflation measures. |
+
+Unemployment and macroeconomic facts share the `country` and `year_quarter` fields. Education is annual and must be compared at the appropriate time grain to avoid double counting. GDP values should not be assumed to share a common currency or unit without checking the source definitions.
+
+### SQL and reporting
+
+`to_sql.ipynb` is included as the final step of the default orchestration sequence. Configure the database connection and any additional dependencies required by that notebook before executing it. Power BI is the downstream reporting target; report completion and database connectivity are not verified here.
 
 ## Technology stack
 
 | Technology | Role |
 | --- | --- |
-| Python | ETL development and automation |
-| pandas | Data cleaning, transformation and aggregation |
-| Apache Parquet | Columnar data storage |
+| Python / pandas | Data ingestion, cleaning, transformation and aggregation |
+| Apache Parquet / PyArrow | Columnar data storage |
 | Jupyter Notebook | Modular ETL development |
 | nbformat / nbclient | Sequential notebook orchestration |
 | pathlib / shutil | File management and source archiving |
 | JSON Lines | Append-only execution logging |
+| SQL / Power BI | Downstream storage and reporting |
 | Git / GitHub | Version control and collaboration |
 
 ## Repository structure
 
+Key files and directories:
+
 ```text
 ETL-miniproject/
 ├── ETL/
-│   ├── bronze_pipeline.ipynb
+│   ├── run_pipeline.ipynb
 │   ├── bronze_eurostat.ipynb
 │   ├── bronze_finland.ipynb
 │   ├── bronze_sweden.ipynb
 │   ├── bronze_switzerland.ipynb
-│   ├── silver_pipeline.ipynb
+│   ├── silver_eurostat.ipynb
 │   ├── silver_finland.ipynb
+│   ├── silver_sweden.ipynb
 │   ├── silver_switzerland.ipynb
+│   ├── gold_dimdate.ipynb
+│   ├── gold_facteducation.ipynb
+│   ├── gold_gdp_inflation.ipynb
+│   ├── gold_unemployment.ipynb
+│   ├── to_sql.ipynb
 │   ├── data/
 │   │   ├── source_data/
 │   │   ├── bronze/
 │   │   ├── silver/
-│   │   ├── dimensions/
 │   │   └── gold/
+│   │       ├── DimDate.parquet
+│   │       ├── FactEducation.parquet
+│   │       ├── FactMacroeconomics.parquet
+│   │       └── FactUnemployment.parquet
 │   ├── logs/
 │   │   └── runs.jsonl
 │   └── support/
@@ -102,41 +137,91 @@ ETL-miniproject/
 
 ## Getting started
 
-Install the Python dependencies in your working environment:
+Use Python 3.12 or newer (the notebooks include Python 3.12-style f-strings). From the repository root, install the core notebook and Parquet dependencies:
 
 ```bash
 python -m pip install pandas pyarrow jupyter nbformat nbclient
-```
-
-From the repository root, start Jupyter in the ETL directory:
-
-```bash
 cd ETL
 jupyter notebook
 ```
 
-1. Open `bronze_pipeline.ipynb` and run all cells to execute the four Bronze stages sequentially.
-2. Open `silver_pipeline.ipynb` and set `stage_names` to the implemented Silver notebook you want to execute, for example:
+Open `run_pipeline.ipynb` and run all cells. Ensure the source CSV files are available and the selected Jupyter kernel has the dependencies installed. For a full run including SQL, configure `to_sql.ipynb` first.
 
-   ```python
-   stage_names = ["silver_finland.ipynb"]
-   ```
+### Pipeline parameters
 
-   Run all cells, then repeat with `["silver_switzerland.ipynb"]`.
+The first cell of `run_pipeline.ipynb` defines:
 
-3. Inspect the generated Parquet files in `data/silver/` and execution events in `logs/runs.jsonl`.
+```python
+bronze_stages = None
+silver_stages = None
+gold_stages = None
+pipeline_root = None
+kernel_name = "python3"
+```
 
-The default Silver runner references four notebooks, but the current repository snapshot contains only the Finland and Switzerland transformations. Run them individually until the remaining stages are available.
+`None` selects every notebook in the corresponding layer. By default, the pipeline root is the current working directory, which should be `ETL/`. For scheduled execution, provide the absolute path to that directory and ensure it is on the Python import path.
+
+The default execution order is Bronze → Silver → Gold → SQL. Each child notebook runs in a fresh kernel with a 60-second timeout per cell. The runner stops on an exception, records the failure and displays the log in a `finally` block.
+
+To run only a consecutive subset of a layer, provide its notebook filenames in their default order. For example, to omit SQL while running all Gold transformations:
+
+```python
+gold_stages = [
+    "gold_dimdate.ipynb",
+    "gold_facteducation.ipynb",
+    "gold_gdp_inflation.ipynb",
+    "gold_unemployment.ipynb",
+]
+```
+
+The main runner still executes the other layers. To rerun just one notebook, open it directly or call the relevant runner function after loading its definition. Ensure all prerequisite input files already exist.
+
+## Logging and monitoring
+
+Execution events are appended to `ETL/logs/runs.jsonl` using the shared `support/pipeline_support.py` module. The orchestrator records notebook starts and failures; individual notebooks record successful outputs and dataset-specific warnings or failures.
+
+| Field | Meaning |
+| --- | --- |
+| `timestamp` | UTC event time in the updated logging helper |
+| `stage` | `bronze`, `silver` or `gold` (including SQL in the current runner) |
+| `notebook` | Notebook filename |
+| `status` | `started`, `success`, `failed` or `warning` |
+| `file_count` | Input files processed, where recorded |
+| `row_count` | Output rows written, where recorded |
+| `reason` | Failure or warning explanation |
+| Additional metrics | Accepted, rejected, duplicate or missing records, where applicable |
+
+Example event (illustrative):
+
+```json
+{"timestamp":"2026-12-17T09:00:00+00:00","stage":"gold","notebook":"gold_dimdate.ipynb","status":"success","file_count":0,"row_count":67}
+```
+
+From a notebook running in `ETL/`, inspect the execution history using the updated logging helper:
+
+```python
+from pathlib import Path
+from support.pipeline_support import display_log
+
+WORK = Path.cwd()
+display_log(WORK)
+display_log(WORK, stage="silver")
+display_log(WORK, status="failed")
+```
+
+Historical events may retain older field names. A failure can be recorded by both the child notebook and the orchestrator. Logs are execution history, not a guarantee of data completeness.
 
 ## Project status
 
 | Component | Status |
 | --- | --- |
-| Bronze ingestion — all four sources | Implemented |
-| Silver — Finland and Switzerland | Implemented |
-| Silver — Sweden and Eurostat | Pending in this repository snapshot |
-| Notebook orchestration and logging | Implemented |
-| Cross-country schema harmonization | In progress |
-| Gold, SQL and Power BI | Planned |
+| Bronze ingestion — four source groups | Implemented |
+| Silver transformations — all four notebooks | Implemented |
+| Cross-country unemployment harmonization | Implemented |
+| Gold dimension and three fact tables | Implemented |
+| End-to-end notebook orchestration | Implemented |
+| Standardized JSONL logging | Implemented in updated notebooks |
+| SQL loading | Included in orchestration; environment-dependent |
+| Power BI reporting | Downstream target; completion not confirmed |
 
-This project demonstrates practical data engineering fundamentals: reproducible ingestion, source traceability, layered storage, data transformation, validation, notebook orchestration and collaborative version control.
+The project demonstrates reproducible ingestion, source traceability, layered storage, cross-country data harmonization, analytical modeling, data quality validation, execution monitoring and collaborative version control.
